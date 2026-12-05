@@ -3,7 +3,7 @@
 把 [muse.ai](https://muse.ai/) 网页端的对话、生图、生视频额度，封装成 **OpenAI 兼容的本地 API**：一个入口、一把密钥、一本用量账。账号池自动轮转，凭证、任务、媒体与调用记录全部留在本机。
 
 - 仓库：<https://github.com/ruodaoai/ruodaomuse2api>
-- 若道社区：<https://ruodao.com/open-source/ruodaomuse2api>
+- 若道社区：<https://ruodao.com/open-source/muse2api-1ee1536e>
 - 上游项目：<https://github.com/czg86389-hub/muse2api>（MIT）
 
 > 仅供个人学习与自用。请自行评估 Muse 服务条款与账号风险。
@@ -143,7 +143,7 @@ data/             运行时数据（账号、任务、媒体、日志，勿公�
 
 产品在 GitHub 维护，社区讨论在若道：
 
-- 社区页：<https://ruodao.com/open-source/ruodaomuse2api>
+- 社区页：<https://ruodao.com/open-source/muse2api-1ee1536e>
 - 评论 API：`GET/POST https://ruodao.com/api/public/apps/ruodaomuse2api/comments`
 - 接入标准：<https://ruodao.com/open-source/docs>
 - 客户端实现：`community.py`；管理台「社区」页登录若道账号后即可发帖、回复、删除

@@ -725,7 +725,7 @@
       <h3>若道开源社区 <span class="tag" id="cmBadge">加载中</span>
         <span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           <button class="ghost mini" onclick="loadCommunity(true)">刷新</button>
-          <a class="pill" id="cmOpen" href="https://ruodao.com/open-source/ruodaomuse2api#comments" target="_blank" rel="noopener" style="color:var(--accent)">在若道查看 ↗</a>
+          <a class="pill" id="cmOpen" href="https://ruodao.com/open-source/muse2api-1ee1536e#comments" target="_blank" rel="noopener" style="color:var(--accent)">在若道查看 ↗</a>
         </span>
       </h3>
       <div class="hint">评论只有一份，存在若道社区；在这里登录若道账号后即可直接发言、回复。密码只用于换取令牌，不会保存。</div>
@@ -2975,7 +2975,7 @@ function renderCommunity(){
   const d = CM || {}, item = d.item || {}, comments = d.comments || [];
   const auth = d.auth || {};
   const notFound = d.error === 'not_found';
-  $('cmOpen').href = item.url || 'https://ruodao.com/open-source/ruodaomuse2api#comments';
+  $('cmOpen').href = item.url || 'https://ruodao.com/open-source/muse2api-1ee1536e#comments';
   $('cmBadge').textContent = d.available ? '已接入' : (notFound ? '未收录' : '暂不可用');
   let notice = '';
   if (d.warning) notice += '<div class="warnbar" style="margin:0 0 12px"><span>' + esc(d.warning) + '</span></div>';

@@ -281,70 +281,15 @@ class LoginManager:
         self.store = store
         self._lock = threading.Lock()
         self._session: LoginSession | None = None
-        self._queue: list[dict] = []
-        self._done: list[dict] = []
-        self._total = 0
-        self._active = False
         self._cancel = threading.Event()
-        self._batch_dir = ""
 
     def start(self, label: str = "", email: str = "", password: str = "") -> dict:
         with self._lock:
-            if self._active or (self._session and self._session.running):
+            if self._session and self._session.running:
                 return self._snapshot_locked()
             self._session = LoginSession(self.cfg, self.store, label, email, password)
             self._session.start()
             return self._snapshot_locked()
-
-    def start_batch(self, items: list[dict]) -> dict:
-        items = [i for i in items if (i.get("label") or i.get("email")
-                                      or i.get("password"))][:50]
-        with self._lock:
-            if self._active or (self._session and self._session.running):
-                return self._snapshot_locked()
-            self._done = []
-            self._total = len(items)
-            self._cancel.clear()
-            self._queue = items
-            if not items:
-                self._active = False
-                return self._snapshot_locked()
-            self._batch_dir = os.path.join(
-                self.cfg.data_dir, "login-profiles",
-                "batch-" + time.strftime("%Y%m%d-%H%M%S"))
-            self._active = True
-            self._spawn_locked()
-            threading.Thread(target=self._drain, daemon=True).start()
-            return self._snapshot_locked()
-
-    def _spawn_locked(self) -> None:
-        item = self._queue.pop(0)
-        profile = os.path.join(self._batch_dir, str(self._total - len(self._queue)))
-        self._session = LoginSession(
-            self.cfg, self.store, item.get("label", ""),
-            item.get("email", ""), item.get("password", ""), profile=profile)
-        self._session.start()
-
-    def _drain(self) -> None:
-        while True:
-            with self._lock:
-                session = self._session
-            if session is not None:
-                session._thread.join()
-                with self._lock:
-                    snap = session.snapshot()
-                    self._done.append({
-                        "label": session.label, "state": snap["state"],
-                        "message": snap["message"]})
-                    if self._cancel.is_set() or not self._queue:
-                        self._active = False
-                        break
-                    self._spawn_locked()
-        with self._lock:
-            batch_dir, self._batch_dir = self._batch_dir, ""
-        if batch_dir:
-            # ponytail: 整批目录直接删；Chrome 残留句柄删不掉就忽略，反正下次用新目录
-            shutil.rmtree(batch_dir, ignore_errors=True)
 
     def _snapshot_locked(self) -> dict:
         if not self._session:
@@ -352,8 +297,6 @@ class LoginManager:
                    "error": "", "running": False}
         else:
             out = self._session.snapshot()
-        out["batch"] = {"active": self._active, "total": self._total,
-                        "remaining": len(self._queue), "done": list(self._done)}
         return out
 
     def status(self) -> dict:
@@ -363,7 +306,6 @@ class LoginManager:
     def cancel(self) -> dict:
         with self._lock:
             self._cancel.set()
-            self._queue.clear()
             session = self._session
         if session is not None:
             session.cancel()

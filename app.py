@@ -2197,16 +2197,6 @@ class LoginRequest(BaseModel):
     password: str = ""
 
 
-class BatchLoginRequest(BaseModel):
-    items: list[LoginRequest] = []
-
-
-@app.post("/admin/login/batch")
-def login_batch(req: BatchLoginRequest, _=Depends(auth)):
-    """按顺序批量登录：每个账号完成后自动弹出下一个独立浏览器窗口。"""
-    return LOGIN.start_batch([i.model_dump() for i in req.items])
-
-
 @app.post("/admin/login/start")
 def login_start(req: LoginRequest, _=Depends(auth)):
     """弹出可见浏览器登录 muse.ai，成功后自动把 Cookie 加入账号池。"""

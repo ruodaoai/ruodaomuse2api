@@ -4,7 +4,7 @@
 [ruodaoai/ruodaomuse2api](https://github.com/ruodaoai/ruodaomuse2api)，
 基于 [czg86389-hub/muse2api](https://github.com/czg86389-hub/muse2api)（MIT）开发，
 新增桌面窗口、一键登录 Muse 和浅色管理界面。社区讨论在
-[若道开源社区](https://ruodao.com/open-source/ruodaomuse2api)。
+[若道开源社区](https://ruodao.com/open-source/muse2api-1ee1536e)。
 
 ## 功能
 

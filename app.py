@@ -705,6 +705,20 @@ class AccountPatch(BaseModel):
     enabled: bool | None = None
     proxy: AccountProxy | None = None
 
+class AccountImportItem(BaseModel):
+    label: str = ""
+    cookies: dict[str, Any] = Field(default_factory=dict)
+    cookie_header: str | None = None
+    cookies_exp: dict[str, int] = Field(default_factory=dict)
+    enabled: bool = True
+    proxy: AccountProxy | None = None
+
+
+class AccountImportRequest(BaseModel):
+    format: str | None = None
+    version: int | None = None
+    accounts: list[AccountImportItem] = Field(default_factory=list)
+
 
 class ProxyTestRequest(BaseModel):
     proxy: AccountProxy
@@ -2284,19 +2298,42 @@ def list_accounts(_=Depends(auth)):
 
 
 @app.get("/admin/accounts/export")
-def export_accounts(_=Depends(auth)):
-    """导出全部账号 Cookie，一行一个，格式与批量导入一致：`标签 | cookie串`。"""
-    lines = []
+def export_accounts(format: str = "json", _=Depends(auth)):
+    """导出账号。默认 JSON（含 Cookie、有效期、启用状态与代理），`?format=txt` 兼容旧版纯文本。"""
+    if format == "txt":
+        lines = []
+        for acc in store.accounts:
+            cookies = acc.get("cookies") or {}
+            if not cookies:
+                continue
+            label = re.sub(r"[|\r\n]+", " ", str(acc.get("label") or "")).strip()
+            header = "; ".join(f"{k}={v}" for k, v in cookies.items())
+            lines.append(f"{label or acc.get('id', '')} | {header}")
+        body = "\n".join(lines) + ("\n" if lines else "")
+        name = "muse-accounts-%s.txt" % time.strftime("%Y%m%d-%H%M%S")
+        return Response(body, media_type="text/plain; charset=utf-8",
+                        headers={"Content-Disposition": 'attachment; filename="%s"' % name})
+    accounts = []
     for acc in store.accounts:
         cookies = acc.get("cookies") or {}
         if not cookies:
             continue
-        label = re.sub(r"[|\r\n]+", " ", str(acc.get("label") or "")).strip()
-        header = "; ".join(f"{k}={v}" for k, v in cookies.items())
-        lines.append(f"{label or acc.get('id', '')} | {header}")
-    body = "\n".join(lines) + ("\n" if lines else "")
-    name = "muse-accounts-%s.txt" % time.strftime("%Y%m%d-%H%M%S")
-    return Response(body, media_type="text/plain; charset=utf-8",
+        item = {"label": acc.get("label") or acc.get("id", ""),
+                "cookies": cookies,
+                "cookies_exp": acc.get("cookies_exp") or {},
+                "enabled": bool(acc.get("enabled", True))}
+        proxy = acc.get("proxy") or {}
+        if proxy.get("server"):
+            item["proxy"] = {"server": proxy["server"],
+                             "username": proxy.get("username", ""),
+                             "password": proxy.get("password", "")}
+        accounts.append(item)
+    payload = {"format": "muse2api-accounts", "version": 1,
+               "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+               "accounts": accounts}
+    name = "muse-accounts-%s.json" % time.strftime("%Y%m%d-%H%M%S")
+    return Response(json.dumps(payload, ensure_ascii=False, indent=2),
+                    media_type="application/json; charset=utf-8",
                     headers={"Content-Disposition": 'attachment; filename="%s"' % name})
 
 
@@ -2334,6 +2371,36 @@ def add_account(req: AccountRequest, _=Depends(auth)):
     # 只要有一个账号把核心 cookie 凑齐就算通过（批量时按整体判断）
     missing = [n for n in ESSENTIAL_COOKIES
                if not any(n in c for c in seen)]
+    return {"added": added, "count": len(added),
+            "essential_missing": missing,
+            "warning": (f"缺少核心 cookie：{', '.join(missing)}，该账号可能无法生成"
+                        if missing else "")}
+
+
+@app.post("/admin/accounts/import")
+def import_accounts(req: AccountImportRequest, _=Depends(auth)):
+    """导入 `format=muse2api-accounts` JSON，保留标签、Cookie 有效期、启用状态与代理。"""
+    added: list[dict] = []
+    seen: list[dict] = []
+    for item in req.accounts:
+        cookies = {str(k): str(v) for k, v in item.cookies.items()
+                   if v is not None and str(v).strip()}
+        if item.cookie_header:
+            cookies.update(parse_cookie_text(item.cookie_header))
+        if not cookies:
+            continue
+        acc = store.add_account(cookies, item.label, cookies_exp=item.cookies_exp)
+        if item.proxy:
+            store.update_account(acc["id"], proxy=item.proxy.configuration())
+        if not item.enabled:
+            store.update_account(acc["id"], enabled=False)
+        seen.append(cookies)
+        added.append({"id": acc["id"], "label": acc["label"],
+                      "cookie_count": len(cookies),
+                      "expires_at": acc.get("expires_at")})
+    if not added:
+        raise HTTPException(400, "JSON 里没有可导入的账号，请检查 accounts[].cookies")
+    missing = [n for n in ESSENTIAL_COOKIES if not any(n in c for c in seen)]
     return {"added": added, "count": len(added),
             "essential_missing": missing,
             "warning": (f"缺少核心 cookie：{', '.join(missing)}，该账号可能无法生成"

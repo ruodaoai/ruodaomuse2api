@@ -404,7 +404,6 @@
       <div class="hint">输入 Muse 账号后点击登录，会弹出独立浏览器窗口。完成登录（含验证码 / SSO）后账号会自动导入，无需手动复制 Cookie。</div>
       <div class="row">
         <button onclick="openLogin()">＋ 一键登录</button>
-        <button onclick="openBatchLogin()">⚡ 一键批量登入</button>
         <button class="ghost" onclick="goTab('cookie')">手动导入方式</button>
       </div>
     </div>
@@ -486,8 +485,8 @@
           <span class="badge ok" id="keepaliveBadge" style="font-size:11px">● 自动保活轮转中 (30m)</span>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="ghost" onclick="$('importFile').click()" title="支持导出的 txt，也支持 JSON">📥 导入账号文件</button>
-          <button class="ghost" onclick="exportAccounts()" title="导出全部账号 Cookie，可直接再导入">📤 导出账号</button>
+          <button class="ghost" onclick="$('importFile').click()" title="JSON 保留 Cookie、有效期、启用状态与代理；也兼容旧版 txt">📥 导入账号</button>
+          <button class="ghost" onclick="exportAccounts()" title="JSON 含 Cookie 与代理密码，请妥善保管">📤 导出账号（JSON）</button>
           <input type="file" id="importFile" accept=".txt,.json,text/plain,application/json" style="display:none" onchange="importAccountsFile(this)">
           <button class="secondary" id="btnKeepaliveAll" onclick="keepaliveAll()" style="font-size:12px;padding:6px 14px">⚡ 一键保活所有账号</button>
         </div>
@@ -695,7 +694,6 @@
       <div class="grid" id="mediaGrid"><div class="empty">加载中…</div></div>
     </div>
   </section>
-
 
   <!-- ==================== 用量 ==================== -->
   <section class="tab" id="tab-usage">
@@ -946,19 +944,6 @@ t = requests.post(<span class="s">"BASE/v1/videos"</span>, json={<span class="s"
     <button type="button" id="loginGo" onclick="startLogin()">重新打开浏览器</button>
   </div>
 </dialog>
-
-<dialog id="batchLoginDialog" class="proxy-dialog" style="width:min(640px,94vw)" aria-labelledby="batchLoginTitle">
-  <h3 id="batchLoginTitle">批量登入 Muse</h3>
-  <div class="hint">每行一个账号，格式 <code>标签 | 邮箱 | 密码</code>：标签、密码可省略；只写邮箱表示自动填邮箱；只写标签表示纯手动登录。登录窗口会按顺序逐个弹出，完成一个自动打开下一个。</div>
-  <textarea id="batchAccounts" rows="8" style="width:100%;margin-top:10px;font-family:var(--mono,monospace)" placeholder="acc-01 | a@example.com | 密码&#10;acc-02 | b@example.com&#10;acc-03"></textarea>
-  <div id="batchState" class="hint" style="min-height:20px;white-space:pre-line;margin-top:8px"></div>
-  <div class="row" style="justify-content:flex-end;margin-top:6px">
-    <button type="button" class="ghost" id="batchCancel" onclick="cancelBatchLogin()">取消批量</button>
-    <button type="button" id="batchGo" onclick="startBatchLogin()">开始批量登入</button>
-  </div>
-</dialog>
-
-
 
 <footer style="max-width:1280px;margin:18px auto 32px;padding:12px 24px;text-align:center;color:var(--muted);font-size:12px;border-top:1px solid var(--line)">
   <span>开源仓库：<a href="https://github.com/czg86389-hub/muse2api" target="_blank" style="color:var(--acc);text-decoration:none">GitHub · muse2api</a></span>
@@ -2016,15 +2001,15 @@ async function addAccount(fromManual){
 }
 
 function exportAccounts(){
-  return fetch('/admin/accounts/export', {headers:{Authorization:'Bearer ' + KEY}})
+  return fetch('/admin/accounts/export?format=json', {headers:{Authorization:'Bearer ' + KEY}})
     .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
     .then(blob => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'muse-accounts-' + new Date().toISOString().slice(0, 10) + '.txt';
+      a.download = 'muse-accounts-' + new Date().toISOString().slice(0, 10) + '.json';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-      toast(`已导出 ${accounts.length} 个账号的 Cookie，请妥善保管`, 'ok');
+      toast(`已导出 ${accounts.length} 个账号（含 Cookie 与代理密码），请妥善保管`, 'ok');
     })
     .catch(e => toast('导出失败：' + e.message, 'bad'));
 }
@@ -2033,18 +2018,37 @@ async function importAccountsFile(input){
   const file = input.files && input.files[0];
   input.value = '';
   if (!file) return;
-  let text = await file.text();
+  const text = await file.text();
   if (/^\s*[\[{]/.test(text)){
+    let obj;
+    try{ obj = JSON.parse(text); }catch(e){ return toast('JSON 解析失败：' + e.message, 'bad'); }
+    const arr = Array.isArray(obj) ? obj : (obj && obj.accounts) || [];
+    if (!Array.isArray(arr) || !arr.length) return toast('JSON 里没有可导入的 accounts 数组', 'warn');
+    const norm = arr.map(a => {
+      if (typeof a === 'string') return {label:'', cookie_header:a};
+      const ck = a.cookies && typeof a.cookies === 'object' ? a.cookies
+        : (a.cookie && typeof a.cookie === 'object' ? a.cookie : {});
+      return {
+        label: a.label || a.name || '',
+        cookies: ck,
+        cookie_header: a.cookie_header || (typeof a.cookie === 'string' ? a.cookie : undefined),
+        cookies_exp: a.cookies_exp || {},
+        enabled: a.enabled !== false,
+        proxy: a.proxy || undefined,
+      };
+    });
+    if (!confirm(`将从 JSON 导入 ${norm.length} 个账号（含代理设置），继续？`)) return;
     try{
-      const obj = JSON.parse(text);
-      const arr = Array.isArray(obj) ? obj : (obj.accounts || []);
-      text = arr.map(a => {
-        const ck = a.cookies || a.cookie_header || a.cookie || '';
-        const header = typeof ck === 'string' ? ck
-          : Object.entries(ck).map(([k, v]) => k + '=' + v).join('; ');
-        return (a.label || a.name || '') + ' | ' + header;
-      }).filter(x => x.includes('=')).join('\n');
-    }catch(e){ return toast('JSON 解析失败：' + e.message, 'bad'); }
+      const r = await api('/admin/accounts/import', {method:'POST', body: JSON.stringify({
+        format: (obj && obj.format) || 'muse2api-accounts',
+        version: (obj && obj.version) || 1,
+        accounts: norm,
+      })});
+      if (r.warning) toast(r.warning, 'warn');
+      else toast(`成功导入 ${r.count} 个账号`, 'ok');
+      loadPool();
+    }catch(e){ toast('导入失败：' + e.message, 'bad'); }
+    return;
   }
   const lines = text.split('\n').map(s => s.trim()).filter(Boolean);
   if (!lines.length) return toast('文件里没有可导入的账号', 'warn');
@@ -2056,7 +2060,6 @@ async function importAccountsFile(input){
     loadPool();
   }catch(e){ toast('导入失败：' + e.message, 'bad'); }
 }
-
 async function testAcc(id){
   toast('正在真实打开 muse.ai 校验会话…');
   try{
@@ -2692,7 +2695,6 @@ function taskDuration(task) {
   return `${LANG === 'en' ? 'Queue' : '排队'} ${queue.toFixed(1)}s<br>${LANG === 'en' ? 'Generate' : '生成'} ${generation.toFixed(1)}s<br>${LANG === 'en' ? 'Total' : '总计'} ${total.toFixed(1)}s`;
 }
 
-
 /* ================= 总览刷新 ================= */
 async function loadStatus(){
   try{
@@ -2715,7 +2717,6 @@ async function loadStatus(){
     }
   }
 }
-
 
 /* ================= 总览 / 一键登录 ================= */
 function renderOverview(d){
@@ -2809,93 +2810,12 @@ async function cancelLogin(){
   toast('已取消登录', 'warn');
 }
 
-/* ---------- 批量登入 ---------- */
-let batchTimer = null;
-function openBatchLogin(){
-  if (!KEY) return toast('请先填写并保存 API Key', 'warn');
-  $('batchState').textContent = '';
-  $('batchGo').disabled = false;
-  $('batchCancel').disabled = false;
-  const d = $('batchLoginDialog');
-  if (!d.open) d.showModal();
-  $('batchAccounts').focus();
-}
-function parseBatchAccounts(text){
-  return text.split(/\r?\n/).map(s => s.trim()).filter(Boolean).map(line => {
-    const p = line.split('|').map(s => s.trim());
-    if (p.length >= 3) return {label:p[0], email:p[1], password:p.slice(2).join('|')};
-    if (p.length === 2) return {label:p[0], email:p[1], password:''};
-    return p[0].includes('@') ? {label:'', email:p[0], password:''}
-                              : {label:p[0], email:'', password:''};
-  });
-}
-async function startBatchLogin(){
-  if (!KEY) return toast('请先填写并保存 API Key', 'warn');
-  const items = parseBatchAccounts($('batchAccounts').value);
-  if (!items.length) return toast('请先填写账号，每行一个', 'warn');
-  if (items.length > 50) return toast('一次最多 50 个账号', 'warn');
-  $('batchGo').disabled = true;
-  $('batchState').style.color = 'var(--muted)';
-  $('batchState').textContent = '正在启动第 1 个登录窗口…';
-  clearTimeout(batchTimer);
-  try{
-    handleBatchState(await api('/admin/login/batch', {method:'POST', body: JSON.stringify({items})}));
-  }catch(e){
-    $('batchGo').disabled = false;
-    $('batchState').style.color = 'var(--bad)';
-    $('batchState').textContent = '启动失败：' + e.message;
-  }
-}
-function handleBatchState(s){
-  if (!s) return;
-  const b = s.batch || {active:false, total:0, done:[]};
-  const done = b.done || [];
-  const ok = done.filter(x => x.state === 'success').length;
-  const bad = done.length - ok;
-  const lines = done.map(x =>
-    (x.state === 'success' ? '✅ ' : '❌ ') + (x.label || '') +
-    ' · ' + (x.message || x.state));
-  let head;
-  if (b.active){
-    const who = s.label ? '（' + s.label + '）' : '';
-    head = '第 ' + Math.min(done.length + 1, b.total) + '/' + b.total + ' 个' + who +
-           '：' + (s.message || s.state);
-    if (done.length) head += '（已完成 ' + done.length + '，成功 ' + ok + '）';
-  }else{
-    head = '批量结束：共 ' + b.total + ' 个，成功 ' + ok + ' 个，失败/跳过 ' + bad + ' 个。';
-  }
-  $('batchState').textContent = [head].concat(lines).join('\n');
-  $('batchState').style.color = b.active ? 'var(--muted)' : (bad ? 'var(--warn)' : 'var(--ok)');
-  if (b.active){
-    batchTimer = setTimeout(pollBatch, 1500);
-  }else{
-    $('batchGo').disabled = false;
-    loadPool(); loadStatus(); loadOverviewTasks();
-  }
-}
-async function pollBatch(){
-  try{
-    handleBatchState(await api('/admin/login/status'));
-  }catch(e){
-    $('batchState').textContent = '查询状态失败，稍后重试…';
-    batchTimer = setTimeout(pollBatch, 2500);
-  }
-}
-async function cancelBatchLogin(){
-  clearTimeout(batchTimer);
-  try{ await api('/admin/login/cancel', {method:'POST'}); }catch(e){}
-  $('batchGo').disabled = false;
-  $('batchState').style.color = 'var(--muted)';
-  $('batchState').textContent = '已取消批量登录';
-  toast('已取消批量登录', 'warn');
-}
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-copy]');
   if (!b) return;
   const el = $(b.dataset.copy);
   if (el) copyText(el.textContent.trim());
 });
-
 
 /* ================= 用量 ================= */
 function fmtNum(n){

@@ -16,6 +16,7 @@
 | 生图 | `muse-image`，文生图、参考图编辑，支持 `b64_json` 或 URL 返回 |
 | 生视频 | `muse-video`，文生视频、首帧图生视频，异步任务 + 轮询 |
 | 账号池 | 多账号轮询、会话续期、账号级代理、失败换号、禁用账号保活 |
+| 账号迁移 | JSON 导入 / 导出，保留 Cookie、有效期、启用状态与代理；兼容旧版纯文本 |
 | 桌面版 | Windows 双击启动、一键登录 Muse、独立 Chrome 抓 Cookie |
 | 管理台 | 总览、账号、任务记录、媒体库、用量、社区、接口测试、接入文档 |
 | 若道社区 | 内置若道开源社区评论，与网页端同一份评论流 |
@@ -122,6 +123,33 @@ curl http://127.0.0.1:18610/v1/images/generations \
 | `MUSE2API_REPOSITORY` | `ruodaoai/ruodaomuse2api` | 管理台更新检测所用仓库 |
 
 完整配置见 `.env.example`。
+
+## 账号导入 / 导出
+
+管理台「账号」页可一键导出全部账号为 JSON，换机、备份或批量迁移后直接导入；导入会保留标签、Cookie 有效期、启用状态与代理设置。
+
+```json
+{
+  "format": "muse2api-accounts",
+  "version": 1,
+  "exported_at": "2026-12-05T10:30:00Z",
+  "accounts": [
+    {
+      "label": "acc-01",
+      "cookies": {"hatch_sess": "...", "hatch_vml": "..."},
+      "cookies_exp": {"hatch_sess": 1765000000, "hatch_vml": 1765100000},
+      "enabled": true,
+      "proxy": {"server": "http://127.0.0.1:7890", "username": "", "password": ""}
+    }
+  ]
+}
+```
+
+- `cookies` 必填，也兼容 `cookie_header: "a=1; b=2"`；`label` 省略时用账号 id
+- `cookies_exp`、`enabled`、`proxy` 均可省略；`proxy.password` 会明文导出
+- 导出文件等同于账号凭证，请妥善保管，不要提交到 Git
+- 旧版 `标签 | cookie串` 纯文本仍可导入；`GET /admin/accounts/export?format=txt` 可导出旧格式
+- 接口：`POST /admin/accounts/import`（JSON），`GET /admin/accounts/export?format=json`
 
 ## 目录结构
 

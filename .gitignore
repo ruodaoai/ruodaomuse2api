@@ -1,0 +1,65 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Environment & Credentials
+.env
+.env.local
+*.key
+*.pem
+
+# Build output
+release/
+
+# Runtime & User Data (whole data/ is local state)
+data/*
+!data/.gitkeep
+!data/media/
+!data/media/.gitkeep
+!data/downloads/
+!data/downloads/.gitkeep
+chrome-profile/
+muse2api-profiles/
+.venv/
+
+# Logs & Backups
+*.log
+*.bak
+*.bak*
+*.swp
+*~
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Archives
+*.zip
+*.tar.gz
+*.tar
+
+# Independent generation queue settings
+data/generation-queue.json

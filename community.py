@@ -20,7 +20,7 @@ import requests
 from config import CFG
 
 DEFAULT_BASE = "https://ruodao.com"
-DEFAULT_SLUG = "ruodaomuse2api"
+DEFAULT_SLUG = "muse2api-1ee1536e"
 ITEM_TITLE = "Muse2API"
 CACHE_TTL = 60
 PAGE_SIZE = 30
